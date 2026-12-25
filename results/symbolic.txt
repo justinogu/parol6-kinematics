@@ -1,0 +1,83 @@
+T_01 =
+⎡cos(q₁)  -sin(q₁)  0  0 ⎤
+⎢                        ⎥
+⎢sin(q₁)  cos(q₁)   0  0 ⎥
+⎢                        ⎥
+⎢   0        0      1  d₁⎥
+⎢                        ⎥
+⎣   0        0      0  1 ⎦
+
+T_12 =
+⎡cos(q₂)   -sin(q₂)  0  a₁⎤
+⎢                         ⎥
+⎢   0         0      1  0 ⎥
+⎢                         ⎥
+⎢-sin(q₂)  -cos(q₂)  0  0 ⎥
+⎢                         ⎥
+⎣   0         0      0  1 ⎦
+
+T_23 =
+⎡cos(q₃)   -sin(q₃)  0   a₂⎤
+⎢                          ⎥
+⎢-sin(q₃)  -cos(q₃)  0   0 ⎥
+⎢                          ⎥
+⎢   0         0      -1  0 ⎥
+⎢                          ⎥
+⎣   0         0      0   1 ⎦
+
+T_34 =
+⎡cos(q₄)  -sin(q₄)  0   a₃ ⎤
+⎢                          ⎥
+⎢   0        0      -1  -d₄⎥
+⎢                          ⎥
+⎢sin(q₄)  cos(q₄)   0    0 ⎥
+⎢                          ⎥
+⎣   0        0      0    1 ⎦
+
+T_45 =
+⎡cos(q₅)   -sin(q₅)  0  0⎤
+⎢                        ⎥
+⎢   0         0      1  0⎥
+⎢                        ⎥
+⎢-sin(q₅)  -cos(q₅)  0  0⎥
+⎢                        ⎥
+⎣   0         0      0  1⎦
+
+T_56 =
+⎡cos(q₆)  -sin(q₆)  0    0 ⎤
+⎢                          ⎥
+⎢   0        0      -1  -d₆⎥
+⎢                          ⎥
+⎢sin(q₆)  cos(q₆)   0    0 ⎥
+⎢                          ⎥
+⎣   0        0      0    1 ⎦
+
+p_w =
+⎡(a₁ + a₂⋅cos(q₂) + a₃⋅cos(q₂ - q₃) - d₄⋅sin(q₂ - q₃))⋅cos(q₁)⎤
+⎢                                                             ⎥
+⎢(a₁ + a₂⋅cos(q₂) + a₃⋅cos(q₂ - q₃) - d₄⋅sin(q₂ - q₃))⋅sin(q₁)⎥
+⎢                                                             ⎥
+⎣    -a₂⋅sin(q₂) - a₃⋅sin(q₂ - q₃) + d₁ - d₄⋅cos(q₂ - q₃)     ⎦
+
+R_36 =
+⎡                                                                              ↪
+⎢-sin(q₄)⋅sin(q₆) + cos(q₄)⋅cos(q₅)⋅cos(q₆)  -sin(q₄)⋅cos(q₆) - sin(q₆)⋅cos(q₄ ↪
+⎢                                                                              ↪
+⎢                                                                              ↪
+⎢             sin(q₅)⋅cos(q₆)                             -sin(q₅)⋅sin(q₆)     ↪
+⎢                                                                              ↪
+⎣sin(q₄)⋅cos(q₅)⋅cos(q₆) + sin(q₆)⋅cos(q₄)   -sin(q₄)⋅sin(q₆)⋅cos(q₅) + cos(q₄ ↪
+
+↪              sin(q₄ - q₅)   sin(q₄ + q₅)⎤
+↪ )⋅cos(q₅)  - ──────────── + ────────────⎥
+↪                   2              2      ⎥
+↪                                         ⎥
+↪                      -cos(q₅)           ⎥
+↪                                         ⎥
+↪ )⋅cos(q₆)         sin(q₄)⋅sin(q₅)       ⎦
+
+det(J11) = [-1] * a2 * r_w * (d4*cos(q3) - a3*sin(q3))   [verified symbolically: True]
+
+det(J11) (arm, about wrist centre) = a_2*(4*a_1*a_3*sin(q2)*cos(q2 - q3) - 4*a_1*a_3*sin(q2 - q3)*cos(q2) - 4*a_1*d_4*sin(q2)*sin(q2 - q3) - 4*a_1*d_4*cos(q2)*cos(q2 - q3) - 4*a_2*a_3*sin(q2 - q3)*cos(q2)**2 + a_2*a_3*sin(q2 + q3) + a_2*a_3*sin(3*q2 - q3) - 4*a_2*d_4*cos(q2)**2*cos(q2 - q3) - a_2*d_4*cos(q2 + q3) + a_2*d_4*cos(3*q2 - q3) + 4*a_3**2*sin(q2)*cos(q2 - q3)**2 - a_3**2*sin(q2 - 2*q3) - a_3**2*sin(3*q2 - 2*q3) + 4*a_3*d_4*sin(q2 - q3)**2*cos(q2) - 4*a_3*d_4*cos(q2)*cos(q2 - q3)**2 - 2*a_3*d_4*cos(q2 - 2*q3) + 2*a_3*d_4*cos(3*q2 - 2*q3) + 4*d_4**2*sin(q2)*sin(q2 - q3)**2 + d_4**2*sin(q2 - 2*q3) + d_4**2*sin(3*q2 - 2*q3))/4
+
+det(J22) (wrist)                   = -sin(q5)

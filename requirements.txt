@@ -1,0 +1,6 @@
+numpy
+scipy
+sympy
+matplotlib
+pillow
+roboticstoolbox-python  # optional, for cross-validation

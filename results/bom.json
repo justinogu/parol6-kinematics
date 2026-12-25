@@ -1,0 +1,24 @@
+{
+  "categories": {
+    "Electronics": 403.81,
+    "Actuation": 280.0,
+    "Transmission": 37.0,
+    "Bearings": 134.0,
+    "Fasteners": 66.31,
+    "End-effector": 55.0,
+    "Printed": 66.0
+  },
+  "subtotal": 1042.12,
+  "contingency_10pct": 104.21,
+  "unit_total": 1146.33,
+  "printed_share_pct": 6.3,
+  "print": {
+    "listed_parts": 24,
+    "listed_time_h": 108.0,
+    "listed_mass_g": 1272.7,
+    "est_unlisted_time_h": 45.0,
+    "est_unlisted_mass_g": 700.0,
+    "total_time_h": 153.1,
+    "total_mass_g": 1973.0
+  }
+}

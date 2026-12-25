@@ -1,0 +1,138 @@
+{
+  "fk_vs_rtb_max_abs": 1.7053025658242404e-13,
+  "jac_vs_rtb_max_abs": 2.2737367544323206e-13,
+  "jac_vs_numeric_max_abs": 9.98503217886082e-08,
+  "det_analytic_rel_err": 6.251667325476694e-13,
+  "T_standby": [
+    [
+      0.0,
+      -0.0,
+      1.0,
+      262.57
+    ],
+    [
+      -0.0,
+      -1.0,
+      -0.0,
+      -0.0
+    ],
+    [
+      1.0,
+      -0.0,
+      -0.0,
+      288.75
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "ik_max_pos_err_mm": 4.8886166425796534e-12,
+  "ik_max_rot_err_rad": 1.084569409814934e-13,
+  "ik_mean_solutions": 6.916,
+  "ik_mean_feasible": 1.791,
+  "ik_recovered_fraction": 1.0,
+  "ik_time_ms": 0.7291628265000156,
+  "n_tests": 2000,
+  "ws_max_reach_tcp_mm": 462.02192009758096,
+  "ws_max_radial_mm": 461.68767584020225,
+  "ws_z_min_mm": -135.8601908126567,
+  "ws_z_max_mm": 549.0299095035205,
+  "wc_max_radial_mm": 384.7312285735779,
+  "ws_volume_m3_voxel10mm": 0.09929500000000002,
+  "traj_line": {
+    "max_pos_err_mm": 1.6665139163240587e-13,
+    "max_rot_err_rad": 6.092178460749545e-16,
+    "max_joint_step_deg": 0.4701403232569882,
+    "within_limits": true,
+    "w_min": 5331578.5329239275,
+    "n": 200
+  },
+  "traj_circle": {
+    "max_pos_err_mm": 1.450969325607484e-13,
+    "max_rot_err_rad": 5.912482157136342e-16,
+    "max_joint_step_deg": 0.8405913004433574,
+    "within_limits": true,
+    "w_min": 3720876.9111734866,
+    "n": 200
+  },
+  "shoulder_sing_example_deg": [
+    -130.0,
+    185.61
+  ],
+  "sing_cond": {
+    "Wrist ($q_5=0$, standby)": 9.79564766957969e+16,
+    "Elbow ($q_3=256.1\u00b0$, arm stretched)": 1.638094471820826e+17,
+    "Shoulder (wrist centre on J1 axis)": 1.0010939804943648e+18
+  },
+  "T_home": [
+    [
+      -0.707,
+      -0.0,
+      0.707,
+      276.173
+    ],
+    [
+      -0.0,
+      -1.0,
+      -0.0,
+      -0.0
+    ],
+    [
+      0.707,
+      -0.0,
+      0.707,
+      346.41
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "standby_health": {
+    "q_deg": [
+      0.0,
+      -90.0,
+      180.0,
+      0.0,
+      0.0,
+      180.0
+    ],
+    "r_w_mm": 199.77,
+    "elbow_pct_of_max": 97.1,
+    "sin_q5": 0.0,
+    "det_J": 0.0,
+    "cond_J": 9.79564766957969e+16,
+    "min_joint_limit_margin_deg": 55.0,
+    "tcp_mm": [
+      262.57,
+      -0.0,
+      288.75
+    ]
+  },
+  "home_health": {
+    "q_deg": [
+      0.0,
+      -90.0,
+      180.0,
+      0.0,
+      45.0,
+      180.0
+    ],
+    "r_w_mm": 199.77,
+    "elbow_pct_of_max": 97.1,
+    "sin_q5": 0.707,
+    "det_J": 4483975.6,
+    "cond_J": 1073.1523236640533,
+    "min_joint_limit_margin_deg": 45.0,
+    "tcp_mm": [
+      276.17,
+      -0.0,
+      346.41
+    ]
+  }
+}

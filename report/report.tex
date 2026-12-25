@@ -1,0 +1,417 @@
+\documentclass[10pt,journal,onecolumn]{IEEEtran}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage[table]{xcolor}
+\usepackage{siunitx}
+\usepackage{eurosym}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\graphicspath{{../figures/}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\cq}[1]{c_{#1}}
+\newcommand{\sq}[1]{s_{#1}}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{document}
+\title{Analysis, Kinematic Modeling, and Selection of an Open-Source 3D-Printable Robot Arm for the METU NCC Makers Lab}
+\author{Ogu Chukwuma Cosmas, 2751709\\
+MECH522 Principles of Robotics, Middle East Technical University Northern Cyprus Campus, 2026--2027 Fall\\
+Code repository: \url{https://github.com/justinogu/parol6-kinematics}}
+\maketitle
+
+\begin{abstract}
+Six open-source, wholly or partly 3D-printable robot arms (Thor, BCN3D Moveo, EEZYbotARM MK2, Annin AR4-MK5, Niryo One and PAROL6) are surveyed and compared in a taxonomy matrix covering mechanics, electronics and control software. A 12-sub-criterion weighted decision matrix, grouped into Buildability \& Cost, Structural Rigidity \& Accuracy, Modularity \& Maintainability and Lab Suitability, ranks PAROL6 first (3.70/5), ahead of AR4-MK5 (3.47) and Thor (3.28). PAROL6 stays first in 93\% of \num{20000} Monte-Carlo weight perturbations. For PAROL6, a modified Denavit--Hartenberg model is established; the link transforms and the full end-effector transform are derived symbolically; and a closed-form inverse kinematics solution with up to eight branches is obtained by spherical-wrist decoupling. The geometric Jacobian determinant factorises as $\det\bm J=a_2\,r_w\,(d_4\cos q_3-a_3\sin q_3)\sin q_5$, which isolates the shoulder, elbow and wrist singularities. The manufacturer's standby pose turns out to be wrist-singular, so a new home pose with $q_5=45^\circ$ is proposed, raising $\det\bm J$ from 0 to $4.48\times10^6$. All models are implemented in Python and checked against the manufacturer's standard-DH model in the Robotics Toolbox (FK error $<\SI{2e-13}{mm}$; IK round-trip error $<\SI{5e-12}{mm}$ over 2000 random configurations). A per-unit bill of materials (about \euro1{,}150 including 10\% contingency), a PETG printing plan (about 150~h and 2~kg per arm) and a control architecture built on ROS~2 are given. The report closes with a deployment recommendation for the laboratory.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Open-source robot arm, Denavit--Hartenberg, inverse kinematics, Jacobian, singularity, multi-criteria decision making, PAROL6.
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+This course project proposes a robot arm that the METU NCC Makers Lab could fabricate, in several identical copies, for teaching and student research if the design is approved. The arms must be cheap enough to replicate, rigid and repeatable enough for meaningful experiments, easy to maintain by students, and compatible with modern software (ROS~2, Python). Open-source 3D-printable designs meet the cost constraint, but they differ widely in mechanical quality, electronics and software maturity. This report (i) surveys and classifies candidate platforms, (ii) selects one with a quantitative multi-criteria decision matrix (MCDM), (iii) develops and verifies its complete kinematic model (modified D--H, FK, IK, Jacobian, singularities), and (iv) assesses fabrication and lab integration. All code is in the linked repository and reproduces every figure and number in this report.
+
+%=====================================================================
+\section{Open-Source Platform Survey}
+\textbf{Thor} (AngelLM) is a 6-DoF yaw--roll--roll--yaw--roll--yaw arm designed with FreeCAD/KiCad. It is driven by GRBL (and later RepRapFirmware) and controlled from the open-source \emph{Asgard} GUI. It stands \SI{625}{mm} tall and lifts up to \SI{750}{g} \cite{thor_git}. Component cost is about \euro350, excluding printing \cite{thor_faq}. An independent build replaced PLA with ABS and added a second base motor to raise the torque at joint~1 \cite{costa2020}.
+
+\textbf{BCN3D Moveo} is a 5-axis, fully printed arm developed with the Catalan Department of Education. It runs a Marlin-based firmware on an Arduino Mega 2560 with RAMPS~1.4 \cite{moveo_release,moveo_edu}. The parts were printed in PLA at 30--50\% infill, using about \SI{3}{kg} of filament per arm \cite{moveo_release}. Community ROS~2/MoveIt~2 stacks exist \cite{moveo_ros2}.
+
+\textbf{EEZYbotARM MK2} is a small 3D-printed arm in palletising style (3 axes plus gripper) driven by hobby RC servos through parallelogram linkages \cite{eezy}. It is extremely cheap but has no feedback and no wrist.
+
+\textbf{Annin AR4-MK5} is a 6-axis arm whose main structure is aluminium. The manufacturer quotes \SI{629}{mm} reach, \SI{1.9}{kg} payload and \SI{0.2}{mm} repeatability, with a \SI{12.25}{kg} arm \cite{ar4_specs}. It uses a Teensy~4.1 and stepper motors with integrated encoders for closed-loop control \cite{ar4_mk5}, plus Hall-effect sensors on J1--J3 \cite{ar4_hackster}. A community ROS~2 \texttt{ros2\_control} driver exists \cite{ar4_ros}. A complete build costs about USD~1{,}800 \cite{ar4_ose}.
+
+\textbf{Niryo One} is a 6-axis educational arm combining aluminium and printed PLA. It has three custom ``NiryoStepper'' closed-loop steppers and Dynamixel XL-430/XL-320 servos, with a Raspberry~Pi running ROS and a 12~V, 7~A supply (about 60~W) \cite{niryo_ros,niryo_rs,niryo_eng}. Payload is \SI{0.3}{kg} and reach \SI{440}{mm}. The custom motor boards are not sold separately, which limits self-builds \cite{niryo_ros}.
+
+\textbf{PAROL6} (Source Robotics) is a 6-DoF desktop arm printed in PETG and built like an industrial robot. Its NEMA17 steppers drive the joints through precision planetary gearboxes and HTD timing belts; it has a custom STM32F446 control board \cite{parol_board}, \SI{400}{mm} reach, a 1~kg payload near the base (0.5~kg across the workspace), \SI{0.1}{mm} claimed repeatability and a mass of \SI{5.5}{kg} \cite{parol_docs}. Software includes a GUI, a Python API, ROS~2/MoveIt integration and URDF/MuJoCo models \cite{parol_git}.
+
+%=====================================================================
+\section{Taxonomy Matrix}
+Tables~\ref{tab:tax_mech}--\ref{tab:tax_ctrl} classify the six platforms along the three required dimensions. Values marked ``est.'' are not published by the designers and are estimated from component data or build reports.
+
+\begin{table}[!h]\centering\footnotesize
+\caption{Taxonomy matrix --- mechanics (data from \cite{thor_git,thor_bom,thor_blog,moveo_release,eezy,ar4_specs,niryo_rs,parol_docs,parol_git})}\label{tab:tax_mech}
+\begin{tabularx}{\linewidth}{@{}p{2.1cm}YYYYYY@{}}\toprule
+ & Thor & Moveo & EEZYbot MK2 & AR4-MK5 & Niryo One & \textbf{PAROL6}\\\midrule
+DoF / joints & 6R (Y-R-R-Y-R-Y) & 5R + gripper & 3R + gripper & 6R & 6R & 6R, spherical wrist\\
+Drive & Steppers, belts; 3 geared NEMA17 (5:1) & Steppers, timing belts & RC servos, 4-bar linkages & Steppers, belts \& gearboxes & Steppers + belts; Dynamixel wrist & Planetary 20:1/10:1 + HTD belts (6.4:1, 4:1)\\
+Payload & 0.75 kg & $\approx$0.25 kg (est.) & $\approx$0.15 kg (est.) & 1.9 kg & 0.3 kg & 1 kg (base) / 0.5 kg\\
+Reach & 625 mm height & $\approx$0.5 m (est.) & $\approx$0.3 m (est.) & 629 mm & 440 mm & 400 mm (408 flange)\\
+Structure & PLA/ABS print & PLA print ($\approx$3 kg) & PLA print & Al CNC + print & Al + PLA & PETG print, tapered roller bearings\\
+Print volume & 200$\times$200 mm & large parts & small & covers only & moderate & $\ge$250$\times$210 mm (split-part option)\\\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!h]\centering\footnotesize
+\caption{Taxonomy matrix --- electronics (data from \cite{thor_bom,moveo_colorfabb,mg996r,ar4_mk5,ar4_hackster,ar4_rosdocs,ar4_specs,niryo_ros,niryo_eng,parol_docs,parol_board})}\label{tab:tax_elec}
+\begin{tabularx}{\linewidth}{@{}p{2.1cm}YYYYYY@{}}\toprule
+ & Thor & Moveo & EEZYbot MK2 & AR4-MK5 & Niryo One & \textbf{PAROL6}\\\midrule
+Actuators & NEMA17 steppers & NEMA17/23 steppers & MG996R/SG90 servos & Steppers with integrated encoders & 3 NiryoSteppers + 3 Dynamixel & 6$\times$NEMA17 (16--65 N\,cm)\\
+Drivers & StepStick / custom PCB & A4988/TB6560 on RAMPS & --- (PWM) & External step/dir drivers & Custom CAN closed-loop & 6$\times$TMC5160 on board\\
+Sensors & End-stops & Limit switches (opt.) & Servo potentiometer only & Encoders; Hall J1--J3; switches J4--J6 & Magnetic encoders (collision detect.) & 3 limit + 3 inductive sensors\\
+Power & 12 V (est.) & 12 V & 5--6 V, $\le$2.5 A/servo & max 8.25 A / 198 W & 12 V 7 A, $\approx$60 W & 24 V 5 A, 40 W\\
+Controller & Arduino Mega / custom (GRBL, RRF) & Arduino Mega 2560 + RAMPS 1.4 & Arduino & Teensy 4.1 (+Nano I/O) & Raspberry Pi + Arduino Mega & STM32F446 (180 MHz)\\\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!h]\centering\footnotesize
+\caption{Taxonomy matrix --- control \& software (data from \cite{thor_git,moveo_edu,moveo_ros2,ar4_ros,ar4_rosdocs,niryo_ros,niryo_rs,parol_git,parol_board})}\label{tab:tax_ctrl}
+\begin{tabularx}{\linewidth}{@{}p{2.1cm}YYYYYY@{}}\toprule
+ & Thor & Moveo & EEZYbot MK2 & AR4-MK5 & Niryo One & \textbf{PAROL6}\\\midrule
+Control & Open loop + homing & Open loop & Servo internal loop & Closed loop (encoders) & Closed loop & Open loop + homing\\
+Software & GRBL/RRF, Asgard GUI, ROS 2 (community) & Marlin, Pronterface; ROS/ROS 2 (community) & Arduino sketches & ARCS GUI; ROS 2 ros2\_control (community) & ROS, Python, MATLAB, Modbus & Commander GUI, Python API, ROS 2 + MoveIt, URDF/MuJoCo\\
+Interface & USB serial (G-code) & USB serial & USB/PWM & USB serial & Ethernet, Wi-Fi; CAN inside & USB; CAN bus; 2 isolated outputs\\
+Kinematics & In GUI & Via MoveIt only & None & Built-in & Built-in (ROS) & Built-in (Robotics Toolbox)\\\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Multi-Criteria Evaluation and Selection}
+\subsection{Decision matrix}
+The four mandatory criteria are split into 12 measurable sub-criteria (Table~\ref{tab:mcdm}). Quantitative criteria are normalised linearly to $[1,5]$: unit cost and repeatability on a log scale (lower is better) and payload on a linear scale. Qualitative criteria are scored on a 1--5 rubric (1 = unsuitable, 3 = acceptable with workarounds, 5 = best in class). The weights reflect lab priorities: replicating several units makes cost and buildability (30\%) and software/teaching suitability (30\%) dominant, followed by rigidity/accuracy (25\%) and maintainability (15\%).
+
+\begin{table}[!h]\centering\footnotesize
+\caption{Weighted MCDM (scores 1--5; total $=\sum w_j s_{ij}$)}\label{tab:mcdm}
+\begin{tabular}{@{}llc|cccccc@{}}\toprule
+Group & Sub-criterion & $w_j$ & Thor & Moveo & EEZY & AR4 & Niryo & \textbf{PAROL6}\\\midrule
+\multirow{3}{*}{Build \& Cost} & C1 Unit cost (\euro350/450/60/1650/1800/1042) & .15 & 2.93 & 2.63 & 5.00 & 1.10 & 1.00 & 1.64\\
+ & C2 Printability, custom-part sourcing & .08 & 5 & 5 & 5 & 2 & 2 & 4\\
+ & C3 Assembly effort & .07 & 3 & 4 & 5 & 2 & 3 & 3\\\midrule
+\multirow{3}{*}{Rigidity \& Acc.} & C4 Repeatability (1.0/2.0/3.0/0.2/0.5/0.2 mm) & .10 & 2.62 & 1.60 & 1.00 & 5.00 & 3.65 & 5.00\\
+ & C5 Payload (0.75/0.25/0.15/1.9/0.3/0.5 kg) & .08 & 2.37 & 1.23 & 1.00 & 5.00 & 1.34 & 1.80\\
+ & C6 Transmission quality \& feedback & .07 & 2 & 2 & 1 & 5 & 3 & 4\\\midrule
+\multirow{2}{*}{Modularity} & C7 COTS / spare-part availability & .08 & 4 & 4 & 5 & 3 & 2 & 4\\
+ & C8 Modular joints, serviceability & .07 & 3 & 3 & 2 & 4 & 3 & 4\\\midrule
+\multirow{4}{*}{Lab suitability} & C9 ROS 2 / Python / simulation stack & .12 & 3 & 2 & 1 & 4 & 3 & 5\\
+ & C10 6-DoF spherical wrist (teaching) & .08 & 5 & 2 & 1 & 5 & 4 & 5\\
+ & C11 Bench safety (mass, power, E-stop) & .05 & 3 & 3 & 5 & 2 & 4 & 4\\
+ & C12 Documentation \& community & .05 & 4 & 3 & 3 & 5 & 3 & 4\\\midrule
+\multicolumn{3}{@{}l|}{\textbf{Weighted total}} & 3.28 & 2.70 & 2.89 & 3.47 & 2.60 & \textbf{3.70}\\\bottomrule
+\end{tabular}
+\end{table}
+
+Key judgements: PAROL6 gets C9 = 5 because its ROS~2/MoveIt integration, Python API and URDF/MuJoCo models are maintained in the official repository \cite{parol_git}, whereas the AR4 ROS~2 driver is a third-party package listed as unmaintained \cite{ar4_ros}. AR4 gets C6 = 5 for its closed-loop encoders and aluminium structure. For C4, PAROL6 is credited with \SI{0.2}{mm} (the conservative figure on the kit page \cite{parol_shop}) instead of the \SI{0.1}{mm} in its documentation. AR4 scores low on C2 because its main links are machined aluminium rather than printed. Its \SI{12}{kg} mass and \SI{198}{W} draw lower C11.
+
+\subsection{Result and sensitivity}
+PAROL6 ranks first (3.70), followed by AR4-MK5 (3.47) and Thor (3.28) (Fig.~\ref{fig:mcdm}a). To test robustness, the four group weights were perturbed with a Dirichlet distribution centred on the baseline (concentration 40, \num{20000} trials). PAROL6 stays first in 93\% of trials, AR4 in 6\% and EEZYbotARM in 1\% (Fig.~\ref{fig:mcdm}b). A one-at-a-time sweep shows AR4 overtakes PAROL6 only when the rigidity group weight rises from 25\% to above about 37\%, i.e. when payload and stiffness matter much more than replication cost. This is not the profile of a multi-unit teaching lab. \textbf{PAROL6 is therefore selected.}
+
+\begin{figure}[!h]\centering
+\includegraphics[width=0.92\linewidth]{mcdm.png}
+\caption{(a) MCDM score decomposed by criterion group; (b) share of Monte-Carlo weight perturbations in which each arm ranks first.}\label{fig:mcdm}
+\end{figure}
+
+%=====================================================================
+\section{Kinematic Modeling of PAROL6}
+\subsection{Modified D--H frame assignment and parameters}
+Frames follow Craig's modified convention \cite{craig}: $z_i$ lies on joint axis $i$, $x_i$ lies on the common normal from $z_i$ to $z_{i+1}$, and
+\begin{equation}
+{}^{i-1}\bm T_i = \mathrm{Rot}_x(\alpha_{i-1})\,\mathrm{Trans}_x(a_{i-1})\,\mathrm{Rot}_z(\theta_i)\,\mathrm{Trans}_z(d_i).
+\end{equation}
+Frame $\{0\}$ sits on the base plate with $z_0$ along J1. Frame $\{1\}$ is raised to shoulder height $d_1$. The shoulder axis (J2) is offset by $a_1$ from J1 and is perpendicular to it. J3 is parallel to J2 at distance $a_2$; the frame $\{3\}\to\{4\}$ offset $a_3$ and the forearm length $d_4$ bring the origin to the wrist centre. Axes $z_4,z_5,z_6$ intersect at one point (a spherical wrist), so frames $\{4\}$ and $\{5\}$ share their origin, and $\{6\}$ is the flange at distance $d_6$ along $z_6$. The tool frame $\{T\}$ adds the pneumatic-gripper offset $a_7$ and flips $z$ so that $z_T$ is the approach direction. Dimensions come from the PAROL6 documentation \cite{parol_docs}. Signs follow from the axis directions (negative $a_3,d_4,d_6$ simply mean the displacement is opposite to the positive axis). Fig.~\ref{fig:frames} shows the frames and Table~\ref{tab:dh} lists the parameters.
+
+\begin{table}[!h]\centering
+\caption{Modified D--H parameters of PAROL6 (mm, rad); $q_i$ are the joint variables}\label{tab:dh}
+\begin{tabular}{@{}c|cccc|c@{}}\toprule
+$i$ & $\alpha_{i-1}$ & $a_{i-1}$ & $d_i$ & $\theta_i$ & joint limits [deg]\\\midrule
+1 & $0$ & $0$ & $d_1=110.50$ & $q_1$ & $[-123.05,\;123.05]$\\
+2 & $-\pi/2$ & $a_1=23.42$ & $0$ & $q_2$ & $[-145.01,\;-3.38]$\\
+3 & $\pi$ & $a_2=180.00$ & $0$ & $q_3$ & $[107.87,\;287.87]$\\
+4 & $\pi/2$ & $a_3=-43.50$ & $d_4=-176.35$ & $q_4$ & $[-105.47,\;105.47]$\\
+5 & $-\pi/2$ & $0$ & $0$ & $q_5$ & $[-90,\;90]$\\
+6 & $\pi/2$ & $0$ & $d_6=-62.80$ & $q_6$ & $[0,\;360]$\\\midrule
+T & $\pi$ & $a_7=-45.25$ & 0 & 0 & (tool, fixed)\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!h]\centering
+\includegraphics[width=0.95\linewidth]{frames.png}
+\caption{Modified D--H frames $\{0\}\ldots\{6\},\{T\}$ produced by the FK code: (a) $\bm q=\bm 0$; (b) manufacturer standby pose.}\label{fig:frames}
+\end{figure}
+
+\subsection{Forward kinematics}
+With $c_i=\cos q_i$ and $s_i=\sin q_i$, the individual link transforms are
+{\small
+\begin{gather*}
+{}^0\bm T_1=\begin{bmatrix}c_1&-s_1&0&0\\s_1&c_1&0&0\\0&0&1&d_1\\0&0&0&1\end{bmatrix}\!,\;
+{}^1\bm T_2=\begin{bmatrix}c_2&-s_2&0&a_1\\0&0&1&0\\-s_2&-c_2&0&0\\0&0&0&1\end{bmatrix}\!,\;
+{}^2\bm T_3=\begin{bmatrix}c_3&-s_3&0&a_2\\-s_3&-c_3&0&0\\0&0&-1&0\\0&0&0&1\end{bmatrix}\!,\\
+{}^3\bm T_4=\begin{bmatrix}c_4&-s_4&0&a_3\\0&0&-1&-d_4\\s_4&c_4&0&0\\0&0&0&1\end{bmatrix}\!,\;
+{}^4\bm T_5=\begin{bmatrix}c_5&-s_5&0&0\\0&0&1&0\\-s_5&-c_5&0&0\\0&0&0&1\end{bmatrix}\!,\;
+{}^5\bm T_6=\begin{bmatrix}c_6&-s_6&0&0\\0&0&-1&-d_6\\s_6&c_6&0&0\\0&0&0&1\end{bmatrix}\!,\;
+{}^6\bm T_T=\begin{bmatrix}1&0&0&a_7\\0&-1&0&0\\0&0&-1&0\\0&0&0&1\end{bmatrix}\!.
+\end{gather*}}
+Because ${}^2\bm T_3$ contains $\alpha_2=\pi$, joints 2 and 3 appear only through $\beta\triangleq q_2-q_3$ in the orientation:
+\begin{equation}
+{}^0\bm R_3=\begin{bmatrix}c_1c_\beta & c_1s_\beta & s_1\\ s_1c_\beta & s_1s_\beta & -c_1\\ -s_\beta & c_\beta & 0\end{bmatrix}.
+\end{equation}
+Multiplying out ${}^0\bm T_T={}^0\bm T_1\,{}^1\bm T_2\cdots{}^5\bm T_6\,{}^6\bm T_T=\left[\begin{smallmatrix}\bm n&\bm s&\bm a&\bm p\\0&0&0&1\end{smallmatrix}\right]$ (SymPy, \texttt{symbolic\_derivation.py}) gives
+\begin{align}
+\bm a&=\begin{bmatrix} c_1 s_\beta c_5-(s_1 s_4+c_1 c_4 c_\beta)s_5\\ s_1 s_\beta c_5-(s_1 c_4 c_\beta-c_1 s_4)s_5\\ c_\beta c_5+s_\beta c_4 s_5\end{bmatrix},\quad
+\bm n=\begin{bmatrix}[(s_1s_4+c_1c_4c_\beta)c_5+c_1s_\beta s_5]c_6+(s_1c_4-c_1s_4c_\beta)s_6\\ [(s_1c_4c_\beta-c_1s_4)c_5+s_1s_\beta s_5]c_6-(s_1s_4c_\beta+c_1c_4)s_6\\ (c_\beta s_5-s_\beta c_4c_5)c_6+s_\beta s_4s_6\end{bmatrix},\quad \bm s=\bm a\times\bm n,\\
+\bm p&=\bm p_w+a_7\,\bm n-d_6\,\bm a,\qquad
+\bm p_w=\begin{bmatrix}c_1 r_w\\ s_1 r_w\\ z_w\end{bmatrix},\quad
+\begin{aligned} r_w&=a_1+a_2c_2+a_3c_\beta-d_4s_\beta,\\ z_w&=d_1-a_2s_2-a_3s_\beta-d_4c_\beta,\end{aligned}\label{eq:fk}
+\end{align}
+where $\bm p_w$ is the wrist centre (origin of $\{4\}$ and $\{5\}$). At the standby pose $\bm q=(0,-90^\circ,180^\circ,0,0,180^\circ)$ the code returns $\bm p=(262.57,\,0,\,288.75)$~mm with $\bm a=\hat{\bm x}_0$, identical to the manufacturer's model.
+
+\textbf{Verification.} \texttt{parol6/model.py} implements the modified-DH chain in NumPy. It was compared with the manufacturer's \emph{standard}-DH PAROL6 model (built from the official source with the Robotics Toolbox for Python \cite{corke_rtb}) at 2000 uniformly random configurations inside the joint limits. The maximum element-wise difference in ${}^0\bm T_T$ was \SI{1.7e-13}{mm}, so the two conventions describe the same machine.
+
+\subsection{Workspace}
+Monte-Carlo sampling of \num{150000} joint vectors inside the limits gives the reachable TCP set in Fig.~\ref{fig:ws}. The maximum radial reach is \SI{462}{mm} at the gripper TCP (the gripper offset included) and \SI{385}{mm} at the wrist centre; the TCP height ranges from $-136$ to \SI{549}{mm}; and the voxelised (10~mm) volume is about \SI{0.10}{m^3}. Joint~1's $\pm123^\circ$ limit leaves a \SI{114}{\degree} dead sector behind the robot (Fig.~\ref{fig:ws}c), which should face the wall when the arm is placed on a bench.
+
+\begin{figure}[!h]\centering
+\includegraphics[width=\linewidth]{workspace.png}
+\caption{Reachable workspace from \num{150000} samples within joint limits: (a) 3-D TCP set; (b) side projection with wrist-centre envelope; (c) top view.}\label{fig:ws}
+\end{figure}
+
+\subsection{Inverse kinematics (closed form)}
+Since $a_4=a_5=0$ and $z_4,z_5,z_6$ meet at $\bm p_w$, position and orientation decouple \cite{siciliano}.
+
+\textbf{Step 1 --- wrist centre.} From \eqref{eq:fk}, for a target $(\bm R_T,\bm p)$: $\bm p_w=\bm p-a_7\bm n+d_6\bm a$.
+
+\textbf{Step 2 --- $q_1$.} $q_1=\operatorname{atan2}(\sigma y_w,\;\sigma x_w)$, where $\sigma=\pm1$ selects the front/back shoulder branch.
+
+\textbf{Step 3 --- $q_2,q_3$.} Define $\rho=\sigma\sqrt{x_w^2+y_w^2}-a_1$ and $h=d_1-z_w$. The elbow offset and forearm combine into an effective link $L_3=\sqrt{a_3^2+d_4^2}=\SI{181.64}{mm}$ at a fixed angle $\phi=\operatorname{atan2}(d_4,a_3)=-103.86^\circ$, so $a_3c_\beta-d_4s_\beta=L_3\cos(\beta+\phi)$ and $a_3s_\beta+d_4c_\beta=L_3\sin(\beta+\phi)$. With $\gamma=\beta+\phi$, the arm reduces to a planar 2R chain: $\rho=a_2c_2+L_3\cos\gamma$, $h=a_2s_2+L_3\sin\gamma$. Hence
+\begin{gather}
+D=\frac{\rho^2+h^2-a_2^2-L_3^2}{2a_2L_3},\qquad \delta=\epsilon\arccos D\;(\epsilon=\pm1),\\
+q_2=\operatorname{atan2}(h,\rho)-\operatorname{atan2}(L_3\sin\delta,\;a_2+L_3\cos\delta),\qquad q_3=\phi-\delta\pmod{2\pi}.
+\end{gather}
+If $|D|>1$, the target is out of reach for that shoulder branch.
+
+\textbf{Step 4 --- wrist.} With ${}^0\bm R_3$ from (2) and ${}^0\bm R_6=\bm R_T\,\mathrm{Rot}_x(\pi)$, ${}^3\bm R_6={}^0\bm R_3^{\!\top}\,{}^0\bm R_6=[r_{ij}]$, and symbolically
+\begin{equation}
+{}^3\bm R_6=\begin{bmatrix}c_4c_5c_6-s_4s_6 & -c_4c_5s_6-s_4c_6 & c_4s_5\\ s_5c_6 & -s_5s_6 & -c_5\\ s_4c_5c_6+c_4s_6 & -s_4c_5s_6+c_4c_6 & s_4s_5\end{bmatrix}
+\end{equation}
+\begin{equation}
+q_5=\operatorname{atan2}\!\big(\omega\sqrt{r_{13}^2+r_{33}^2},\,-r_{23}\big),\quad
+q_4=\operatorname{atan2}\!\Big(\frac{r_{33}}{s_5},\frac{r_{13}}{s_5}\Big),\quad
+q_6=\operatorname{atan2}\!\Big(\frac{-r_{22}}{s_5},\frac{r_{21}}{s_5}\Big),\quad\omega=\pm1.
+\end{equation}
+The three binary choices $(\sigma,\epsilon,\omega)$ give up to eight solutions. Each angle is shifted by $2\pi k$ into its limit interval and infeasible branches are discarded. For trajectories, the feasible solution nearest the previous configuration is chosen. When $s_5=0$, $q_4$ and $q_6$ are coupled; the code then fixes $q_4=0$ and solves for $q_6$.
+
+\textbf{Verification.} For 2000 random reachable poses (FK of random $\bm q$), all returned branches were substituted back into the FK. The maximum position error was \SI{4.9e-12}{mm} and the maximum orientation error \SI{1.1e-13}{rad}; the original $\bm q$ was among the solutions in 100\% of cases; and the mean number of real solutions was 6.9, of which 1.8 lay within the joint limits. One IK call takes about 0.8~ms in pure Python.
+
+\textbf{Cartesian trajectories.} The TCP was driven, with the tool pointing down ($\bm R_T=\mathrm{diag}(1,-1,-1)$), along (i) a straight line from $(180,-120,120)$ to $(260,120,60)$~mm and (ii) a horizontal circle of radius \SI{60}{mm} centred at $(230,0,100)$~mm, each with 200 points. Figs.~\ref{fig:line}--\ref{fig:circle} show the paths, joint trajectories, tracking errors and manipulability. Both stay inside the joint limits with smooth joint profiles (largest step between points: $0.47^\circ$ and $0.84^\circ$) and tracking errors at machine precision ($<\SI{2e-13}{mm}$, $<\SI{1e-15}{rad}$).
+
+\begin{figure}[!h]\centering
+\includegraphics[width=\linewidth]{traj_line.png}
+\caption{Straight-line tracking: (a) desired vs.\ FK(IK) path with arm snapshots; (b) joint angles; (c) position/orientation error; (d) manipulability.}\label{fig:line}
+\end{figure}
+\begin{figure}[!h]\centering
+\includegraphics[width=\linewidth]{traj_circle.png}
+\caption{Circular-path tracking (radius 60 mm, $z=100$ mm, tool pointing down).}\label{fig:circle}
+\end{figure}
+
+\subsection{Geometric Jacobian and singularities}
+For revolute joints in the modified convention, joint $i$ rotates about $\bm z_i$ (third column of ${}^0\bm R_i$) through origin $\bm o_i$, so
+\begin{equation}
+\begin{bmatrix}\bm v\\\bm\omega\end{bmatrix}=\bm J(\bm q)\dot{\bm q},\qquad
+\bm J=\begin{bmatrix}\bm z_1\times(\bm p-\bm o_1)&\cdots&\bm z_6\times(\bm p-\bm o_6)\\ \bm z_1&\cdots&\bm z_6\end{bmatrix}\in\mathbb R^{6\times6}.
+\end{equation}
+\texttt{parol6/jacobian.py} matches the Robotics Toolbox \texttt{jacob0} to \num{2.3e-13} and central finite differences of the FK to \num{1e-7}.
+
+\textbf{Determinant.} Moving the reference point to $\bm p_w$ does not change $\det\bm J$ and makes $\bm J$ block lower-triangular, because joints 4--6 produce no linear velocity at $\bm p_w$. Then $\det\bm J=\det\bm J_{11}\det\bm J_{22}$ with $\bm J_{22}=[\bm z_4\;\bm z_5\;\bm z_6]$. SymPy gives, and verifies by symbolic expansion,
+\begin{equation}
+\boxed{\det\bm J=a_2\,r_w\,(d_4\cos q_3-a_3\sin q_3)\,\sin q_5=a_2L_3\,r_w\,\sin(\phi-q_3)\,\sin q_5}
+\end{equation}
+(it is independent of $q_1,q_4,q_6$; relative error against the numeric determinant $<10^{-12}$). The robot is singular exactly when one factor vanishes:
+\begin{itemize}
+\item \textbf{Wrist singularity} $q_5=0$: $\bm z_4$ and $\bm z_6$ align, so only $q_4+q_6$ is observable and one rotation about the axis normal to both is lost. This lies inside the $\pm90^\circ$ range, and \emph{the manufacturer's standby pose is itself wrist-singular} (condition number $4.5\times10^{17}$). Cartesian jogging should therefore never start from standby; Section~\ref{sec:home} proposes a replacement home pose.
+\item \textbf{Elbow singularity} $q_3=\phi+2\pi=256.14^\circ$ (within $[107.9^\circ,287.9^\circ]$): the upper arm and the effective forearm $L_3$ are collinear (arm fully stretched, $\delta=0$). This is the outer workspace boundary, where the radial velocity of $\bm p_w$ is lost. The folded case $q_3=76.14^\circ$ is outside the joint limits.
+\item \textbf{Shoulder singularity} $r_w=0$: the wrist centre lies on the J1 axis, so a rotation of J1 does not move $\bm p_w$ and the lateral direction is lost. It is reachable, e.g.\ at $q_2=-130^\circ$, $q_3=185.61^\circ$.
+\end{itemize}
+Fig.~\ref{fig:sing} plots the elbow and wrist factors and the translational manipulability $w_v=\sqrt{\det\bm J_v\bm J_v^\top}$ \cite{yoshikawa} over the arm plane. $w_v$ drops to zero along the J1 axis and at the stretched boundary and peaks at mid-reach, which is the recommended region for lab tasks ($x\approx\SIrange{200}{330}{mm}$, $z\approx\SIrange{0}{150}{mm}$). Fig.~\ref{fig:singpose} shows the three singular configurations.
+
+\begin{figure}[!h]\centering
+\includegraphics[width=\linewidth]{singularities.png}
+\caption{(a) Elbow factor of $\det\bm J$ vs.\ $q_3$; (b) wrist factor $\sin q_5$; (c) translational manipulability at the wrist centre ($q_1=0$, $q_5=45^\circ$).}\label{fig:sing}
+\end{figure}
+\begin{figure}[!h]\centering
+\includegraphics[width=0.95\linewidth]{singular_poses.png}
+\caption{Singular configurations: wrist ($q_5=0$, the standby pose), elbow (arm stretched), shoulder (wrist centre on the J1 axis, dotted).}\label{fig:singpose}
+\end{figure}
+
+\subsection{A non-singular home pose}\label{sec:home}
+Every motion starts from the home pose, so it should sit well away from all three singularities. At the manufacturer's standby pose $\bm q=(0,-90^\circ,180^\circ,0,0,180^\circ)$ two of the three factors of $\det\bm J$ are already healthy: the wrist centre is $r_w=\SI{199.8}{mm}$ from the J1 axis, and the elbow term $|d_4\cos q_3-a_3\sin q_3|$ is 97\% of its maximum $L_3$. Only the wrist term vanishes, because $q_5=0$. The fix is therefore to move $q_5$ alone. We propose the home pose
+\begin{equation}
+\bm q_{\text{home}}=(0,\,-90^\circ,\,180^\circ,\,0,\,45^\circ,\,180^\circ).
+\end{equation}
+Here $\sin q_5=0.71$, so $\det\bm J$ rises from 0 to $4.48\times10^6$ and the condition number of $\bm J$ falls from about $10^{17}$ to $1.07\times10^3$, while the shoulder and elbow terms are unchanged. A tilt of $90^\circ$ would give a larger determinant, but it puts $q_5$ on its joint limit; $45^\circ$ sits in the middle of the $\pm90^\circ$ range, and every joint stays at least $45^\circ$ from its limits. The tool then points $45^\circ$ upward at $\bm p=(276.2,\,0,\,346.4)$~mm, clear of the table. Fig.~\ref{fig:home} shows $\det\bm J$ as $q_5$ is swept with the other joints at standby. The pose is stored as \texttt{Q\_HOME} in the repository and should be used as the starting point for Cartesian motion in the lab software.
+
+\begin{figure}[!h]\centering
+\includegraphics[width=0.75\linewidth]{home_pose.png}
+\caption{$\det\bm J$ against $q_5$ with the other joints at standby. The manufacturer's standby pose (circle) is singular; the proposed home pose (square) is not.}\label{fig:home}
+\end{figure}
+
+%=====================================================================
+\section{Manufacturing and Lab Integration Assessment}
+\subsection{Bill of materials and budget}
+Table~\ref{tab:bom} prices one arm from the official BOM quantities \cite{parol_git}. Items marked [listed] are vendor list prices \cite{parol_shop}; other prices are November~2026 market estimates excluding VAT and shipping; the $\approx$\euro10 TMC5160 driver price follows \cite{hn_parol}. COTS parts make up 94\% of the cost; printed PETG is only 6\%. The two largest cost drivers are the custom control board (\euro237) and the three precision EG17 planetary gearboxes (\euro205). Cheaper MG-series gearboxes are an official alternative with larger backlash \cite{parol_git}.
+
+\begin{table}[!h]\centering\footnotesize
+\caption{Per-unit BOM estimate for PAROL6 (EUR)}\label{tab:bom}
+\begin{tabularx}{\linewidth}{@{}lYrrr@{}}\toprule
+Category & Item & Qty & Unit & Total\\\midrule
+Electronics & PAROL6 control board (STM32F446) & 1 & 236.81 & 236.81 [listed] \\
+Electronics & TMC5160 stepper driver module & 6 & 10.00 & 60.00 \\
+Electronics & 24 V 5 A PSU (Mean Well EDR-120-24) & 1 & 30.00 & 30.00 \\
+Electronics & Limit switches ZW12-3 + 3 inductive sensors & 1 & 18.00 & 18.00 \\
+Electronics & E-stop (NC) + PG7 gland & 1 & 7.00 & 7.00 \\
+Electronics & 40 mm 5 V fan, button, GX16/XT30/M8/JST conn., USB-B & 1 & 32.00 & 32.00 \\
+Electronics & Wiring, sleeving, ferrules & 1 & 20.00 & 20.00 \\
+Actuation & NEMA17 17HS08-1004S (16 Ncm) & 1 & 9.00 & 9.00 \\
+Actuation & NEMA17 17HS16-2004S1 (45 Ncm) & 3 & 12.00 & 36.00 \\
+Actuation & NEMA17 17HS24-2104S (65 Ncm) & 2 & 15.00 & 30.00 \\
+Actuation & EG17 precision planetary gearbox 20:1 & 2 & 70.00 & 140.00 \\
+Actuation & EG17 precision planetary gearbox 10:1 & 1 & 65.00 & 65.00 \\
+Transmission & HTD3M belts 6 mm (396/342/201/246) & 4 & 4.00 & 16.00 \\
+Transmission & HTD3M pulleys (2x12T, 1x15T) & 3 & 4.00 & 12.00 \\
+Transmission & Shaft couplers 8 mm & 3 & 3.00 & 9.00 \\
+Bearings & AXK3552 thrust needle bearing + washers & 1 & 6.00 & 6.00 \\
+Bearings & Tapered roller bearing HR32906J & 5 & 12.00 & 60.00 \\
+Bearings & Tapered roller bearing HR32907J & 4 & 14.00 & 56.00 \\
+Bearings & Ball bearings 3x8x4 / 3x10x4 (belt tension) & 40 & 0.30 & 12.00 \\
+Fasteners & PAROL6 screw kit (M2-M4 DIN912 etc.) & 1 & 58.31 & 58.31 [listed] \\
+Fasteners & M3 brass inserts, dowel pins, epoxy & 1 & 8.00 & 8.00 \\
+End-effector & Pneumatic gripper MHZ2-16D + 5/2 valve + fittings + tube & 1 & 55.00 & 55.00 \\
+Printed & PETG filament (approx. 2.6 kg incl. supports/waste) & 3 & 22.00 & 66.00 \\
+\midrule
+\multicolumn{4}{@{}l}{Subtotal (COTS \euro976.12 + printed \euro66.00)} & 1042.12\\
+\multicolumn{4}{@{}l}{Contingency 10\% (shipping, breakage, spares)} & 104.21\\
+\multicolumn{4}{@{}l}{\textbf{Estimated cost per unit}} & \textbf{1146.33}\\\bottomrule
+\end{tabularx}
+\end{table}
+
+For comparison, Source Robotics lists the partial kit at \euro1{,}188.81, the full kit at \euro2{,}378.81 and the assembled robot at \euro3{,}570 \cite{parol_shop}. A lab build therefore saves about 50\% compared with full kits. For four arms the budget is about \euro4{,}600, plus one spare set of drivers, belts and the most stressed printed parts (about \euro250).
+
+\subsection{3D printing and fabrication plan}
+\textbf{Materials.} All structural parts should be printed in \textbf{PETG}. Measured steady-state motor temperatures reach \SIrange{64}{73}{\celsius} on J1, J4 and J5 while moving \cite{parol_docs}, which is above the glass transition of PLA (about \SI{60}{\celsius}), so PLA motor mounts would creep. ASA/ABS is an acceptable alternative where an enclosed printer is available (higher $T_g$, but it warps and needs ventilation). PLA is acceptable only for decorative lids away from motors. TPU (95A) is recommended for gripper finger pads.
+
+\textbf{Settings} (from the official tested print table \cite{parol_git}): 0.2~mm layers, 3 perimeters, 6 top / 4 bottom layers, gyroid/honeycomb infill, and 15\% part cooling for PETG layer adhesion. Infill is 15--25\% for covers, 25--40\% for the main links (upper arm 35\%, J1 turret 25\%, wrist 40\%) and 50--80\% for shafts, pulleys and motor holders that carry concentrated loads. Parts should be oriented so that layer lines run along the main bending direction (links flat on their largest face), with supports only where the table calls for them (e.g.\ the elbow).
+
+\textbf{Time, mass and build volume.} The 24 parts with listed data total 108~h and 1.27~kg. The remaining base and cover parts are estimated at 45~h and 0.7~kg, giving \textbf{$\approx$153~h and $\approx$2.0~kg PETG per arm} (2.6~kg including supports and purge). The largest part (upper arm) measures $231\times102\times28$~mm, followed by the J1 turret at $175\times114\times75$~mm, so a bed of \textbf{at least 250$\times$210~mm} is required. Smaller printers can use the official split versions joined with dowel pins and epoxy \cite{parol_git}. Two printers running in parallel finish one arm in about 3.5 days, and four arms in about 13 days.
+
+\textbf{Assembly strategy.} (1) Press in the tapered roller bearings and threaded inserts. (2) Build and test the five sub-assemblies (base/J1, shoulder/J2, upper arm/J3, elbow--forearm/J4--J5, wrist/J6) with each motor jogged individually. (3) Tension the belts with the idler bearings. (4) Wire, label and test the limit and inductive sensors. (5) Home, then calibrate joint offsets against the standby pose. With students in pairs, about 12--16~h per arm is realistic.
+
+\subsection{Control hardware and software architecture}
+Fig.~\ref{fig:arch} shows the electrical interconnection and the software pipeline. The 24~V PSU feeds the STM32 control board, which drives six TMC5160 step/dir drivers (32 microsteps, 6400 steps/rev) and reads three limit switches and three inductive sensors for homing \cite{parol_docs}. The E-stop is wired normally closed into the board's safety input. An isolated 24~V output switches the 5/2 solenoid valve of the pneumatic gripper. The PC connects over USB, and the CAN port is reserved for an electric gripper (e.g.\ SSG-48). On the PC, a ROS~2 stack (MoveIt~2 planner, \texttt{ros2\_control} hardware interface or the Python API) sends joint trajectories. The kinematics package developed here (FK/IK/Jacobian) plugs in as a Python node, letting students compare their analytical IK with MoveIt's numerical solver.
+
+\begin{figure}[!h]\centering
+\begin{tikzpicture}[font=\scriptsize,
+ box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, fill=#1},
+ box/.default=white, ar/.style={-{Stealth[length=2mm]}, thick}]
+\node[box=orange!15, minimum width=1.6cm] (ac) at (0,0) {230 VAC mains};
+\node[box=orange!15, text width=2.5cm] (psu) at (3.2,0) {PSU 24 V / 5 A\\(Mean Well EDR-120-24)};
+\node[box=blue!10, text width=3.6cm, minimum height=2.6cm] (cb) at (8.0,0) {\textbf{PAROL6 control board}\\STM32F446, 180 MHz\\6$\times$TMC5160 (32 $\mu$step)\\USB-B $\cdot$ CAN $\cdot$ 2 iso.\ outputs\\limit / E-stop inputs};
+\node[box=green!12, text width=3.3cm] (mot) at (13.6,1.1) {6$\times$NEMA17 + planetary\\gearbox / HTD belt (J1--J6)};
+\node[box=green!12, text width=3.3cm] (sen) at (13.6,0) {3 limit switches +\\3 inductive sensors};
+\node[box=green!12, text width=3.3cm] (valve) at (13.6,-1.1) {24 V 5/2 solenoid valve\\$\rightarrow$ pneumatic gripper};
+\node[box=red!15, minimum width=2.5cm] (es) at (3.2,-1.6) {E-stop (NC)};
+\node[box=gray!12, text width=2.5cm] (pc) at (3.2,1.6) {Lab PC (ROS 2)};
+\draw[ar] (ac) -- (psu);
+\draw[ar] (psu) -- node[above]{24 V, XT30} (cb.west|-psu);
+\draw[ar] (es) -- (cb.west|-es);
+\draw[ar, <->] (pc) -- node[above]{USB} (cb.west|-pc);
+\draw[ar] (cb.east|-mot) -- node[above]{coil currents} (mot);
+\draw[ar] (sen) -- node[above]{homing} (cb.east|-sen);
+\draw[ar] (cb.east|-valve) -- node[above]{iso.\ out} (valve);
+\end{tikzpicture}\\[4mm]
+\begin{tikzpicture}[font=\scriptsize,
+ box/.style={draw, rounded corners=2pt, align=center, minimum height=10mm, text width=2.35cm, fill=#1},
+ box/.default=white, ar/.style={-{Stealth[length=2mm]}, thick}]
+\node[box=gray!12] (user) at (0,0) {Student code / lab GUI (Python, Jupyter)};
+\node[box=purple!10] (plan) at (3.4,0) {MoveIt 2 planner + this repo's FK/IK/$\bm J$ node};
+\node[box=purple!10] (hw) at (6.8,0) {ros2\_control HW interface or PAROL6 Python API};
+\node[box=blue!10] (fw) at (10.4,0) {Firmware: interpolation, step gen., limits, homing};
+\node[box=green!12] (act) at (13.8,0) {TMC5160 drivers + steppers};
+\node[box=gray!12] (cam) at (3.4,1.7) {USB camera (vision labs)};
+\draw[ar] (user) -- node[above]{goal} (plan);
+\draw[ar] (plan) -- node[above]{$\bm q(t)$} (hw);
+\draw[ar] (hw) -- node[above]{USB} (fw);
+\draw[ar] (fw) -- (act);
+\draw[ar] (cam) -- (plan);
+\draw[ar, dashed] (fw.south) -- ++(0,-0.55) -| (plan.south);
+\node[font=\scriptsize] at (6.9,-1.35) {joint state, limit status (open loop: commanded position)};
+\begin{scope}[on background layer]
+\node[draw=gray, dashed, fit=(user)(plan)(hw)(cam), inner sep=4pt] (pcbox) {};
+\end{scope}
+\node[anchor=north west, font=\scriptsize\itshape] at (pcbox.north west) {Lab PC: Ubuntu 24.04 + ROS 2};
+\end{tikzpicture}
+\caption{Top: electrical wiring and interconnection. Bottom: software pipeline from task specification to motors.}\label{fig:arch}
+\end{figure}
+
+%=====================================================================
+\section{Lab Deployment Recommendation}
+If the design is approved, PAROL6 is recommended for fabrication in the METU NCC Makers Lab for the following reasons.
+\begin{enumerate}
+\item \textbf{Cost and replicability:} about \euro1{,}150 per arm, mostly COTS parts available from several vendors, and printable in PETG on standard printers. Four arms cost about the same as 1.3 assembled commercial units.
+\item \textbf{Industrial kinematics:} a 6R arm with a spherical wrist and closed-form IK, so every MECH522 topic (D--H, FK, analytical IK, Jacobian, singularities) maps directly onto hardware. The arm also has the classical wrist, elbow and shoulder singularities, which can be demonstrated safely.
+\item \textbf{Adequate performance:} a \SI{0.5}{kg} payload over the whole workspace and $\approx$\SIrange{0.1}{0.2}{mm} claimed repeatability, enough for small grippers, cameras and pick-and-place.
+\item \textbf{Software:} officially supported ROS~2/MoveIt, Python API, URDF and MuJoCo models; open firmware (GPL-3.0) and hardware (CERN-OHL-S) \cite{parol_git}.
+\item \textbf{Bench safety:} \SI{5.5}{kg}, 40~W, an on-board E-stop input and a desk-sized workspace.
+\end{enumerate}
+\textbf{Suggested experiments:} (E1) D--H measurement and FK validation with a dial gauge or camera; (E2) analytical vs.\ numerical (MoveIt/RTB) IK comparison; (E3) resolved-rate Cartesian control with $\dot{\bm q}=\bm J^{-1}\bm v$ and damped least squares near singularities; (E4) trajectory planning (trapezoidal, quintic, Cartesian line/circle) with joint-limit checks; (E5) eye-to-hand calibration and vision-based pick-and-place; (E6) repeatability testing (ISO~9283-style) and backlash identification.
+
+\textbf{Risks and mitigations:} open-loop steppers can lose steps under collision or overload. Mitigations are conservative current/acceleration limits (the manufacturer warns that extended high-current use can destroy the robot \cite{parol_docs}), re-homing at the start of each session, and an optional retrofit of magnetic encoders (e.g.\ AS5600) through the CAN bus. The standby pose is wrist-singular, so lab software should start Cartesian motion from the proposed home pose $\bm q_{\text{home}}$ (Section~\ref{sec:home}).
+
+%=====================================================================
+\section{Conclusion}
+Six open-source arms were surveyed, classified and ranked. PAROL6 scored highest (3.70/5) and remained first under 93\% of weight perturbations. Its modified-DH model, symbolic FK, eight-branch closed-form IK and geometric Jacobian were derived and verified numerically against the manufacturer's model to machine precision. The Jacobian determinant factorises cleanly into shoulder ($r_w$), elbow ($\sin(\phi-q_3)$) and wrist ($\sin q_5$) terms, and all three singularities are reachable. Because the manufacturer's standby pose is wrist-singular, a new home pose with $q_5=45^\circ$ is proposed; it keeps every factor of $\det\bm J$ well away from zero. A lab build costs about \euro1{,}150 per unit with roughly 150~h of PETG printing, and integrates with ROS~2 for a broad set of teaching experiments.
+
+\begin{thebibliography}{99}\footnotesize
+\bibitem{parol_docs} Source Robotics, ``PAROL6 documentation --- robot specifications, DH parameters, joint limits,'' 2026. [Online]. Available: \url{https://source-robotics.github.io/PAROL-docs/page2_2}
+\bibitem{parol_git} P.~Crnjak / Source Robotics, ``PAROL6 desktop robot arm (BOM, STL, print table, firmware),'' GitHub repository, 2026. [Online]. Available: \url{https://github.com/PCrnjak/PAROL6-Desktop-robot-arm}
+\bibitem{parol_shop} Source Robotics, ``Robots --- PAROL6 kits, control board and assembled robot prices,'' 2026. [Online]. Available: \url{https://source-robotics.com/pages/robots}
+\bibitem{thor_git} \'A.~Larra\~naga Muro, ``Thor --- DIY 3D printable robotic arm,'' GitHub repository. [Online]. Available: \url{https://github.com/AngelLM/Thor}
+\bibitem{thor_faq} \'A.~Larra\~naga Muro, ``Thor FAQ,'' GitHub wiki. [Online]. Available: \url{https://github.com/AngelLM/Thor/wiki/FAQ}
+\bibitem{costa2020} J.~J.~S.~Costa, M.~L.~Carneiro, and T.~A.~U.~Machado, ``Implementation and validation of Thor 3D printed open source robotic arm,'' \emph{IEEE Latin America Trans.}, vol.~18, no.~5, pp.~907--913, May 2020.
+\bibitem{moveo_release} BCN3D Technologies, ``BCN3D Moveo --- a fully open source 3D printed robot arm,'' Maker Forums release note, 2016. [Online]. Available: \url{https://forum.makerforums.info/t/we-have-released-the-the-bcn3d-moveo/51853}
+\bibitem{moveo_edu} Open Electronics, ``BCN3D Technologies develops open source 3D printed Moveo robotic arm for schools,'' 2016.
+\bibitem{moveo_ros2} J.~Shulgach, ``Desktop Arm --- ROS 2 Humble/MoveIt 2 on the BCN3D Moveo.'' [Online]. Available: \url{https://jshulgach.github.io/projects/desktop-arm/}
+\bibitem{eezy} daGHIZmo, ``EEZYbotARM Mk2,'' MyMiniFactory, 2017. [Online]. Available: \url{https://www.myminifactory.com/object/3d-print-eezybotarm-mk2-46620}
+\bibitem{ar4_specs} ``Is the Annin AR4 MK5 the workhorse robot arm for you?'' 2026 (manufacturer figures checked Aug.~2026). [Online]. Available: \url{https://www.cloudspress.com/?p=616629}
+\bibitem{ar4_mk5} Circuitrocks, ``AR4 Mark 5: this open-source 6-axis robot arm is finally done,'' 2026. [Online]. Available: \url{https://blog.circuit.rocks/ar4-mark-5-this-open-source-6-axis-robot-arm-is-finally-done}
+\bibitem{ar4_hackster} G.~Halfacree, ``Chris Annin calls the open source AR4 robot arm done with the new, final Mark 5 revision,'' Hackster.io, 2026.
+\bibitem{ar4_ros} Y.~Cheng and D.~Ong, ``ar4\_ros\_driver --- ROS 2 driver for the AR4,'' ROS Index. [Online]. Available: \url{https://index.ros.org/r/ar4_ros_driver/}
+\bibitem{ar4_ose} Open Source Ecology, ``AR4 robot arm.'' [Online]. Available: \url{https://wiki.opensourceecology.org/wiki/AR4_Robot_Arm}
+\bibitem{niryo_ros} Niryo, ``Niryo One: an educational 6 axis robotic arm powered by ROS,'' ROS Discourse, 2018. [Online]. Available: \url{https://discourse.openrobotics.org/t/niryo-one-an-educational-6-axis-robotic-arm-powered-by-ros/6289}
+\bibitem{niryo_rs} RS Components, ``Niryo One 6 axis robot arm (RS 194-6687) --- specifications.''
+\bibitem{parol_board} Source Robotics, ``PAROL6 control board (STM32F446RE, wiring, inputs),'' PAROL6 documentation. [Online]. Available: \url{https://source-robotics.github.io/PAROL-docs/page3_1}
+\bibitem{hn_parol} ``PAROL6: 3D-printed desktop robotic arm,'' Hacker News discussion (component and kit prices), 2025. [Online]. Available: \url{https://news.ycombinator.com/item?id=43060818}
+\bibitem{thor_bom} ``Impressive open source 3D printed robotic arm'' (Thor BOM: 2$\times$NEMA17 40~mm, 3$\times$NEMA17 with 5:1 reduction), Maker Forums. [Online]. Available: \url{https://mftest.danlj.org/t/impressive-open-source-3d-printed-robotic-arm/33528}
+\bibitem{thor_blog} Bright Coding, ``The ultimate guide to building your own open-source 6-DOF 3D-printed robotic arm (Thor),'' Nov.~2025. [Online]. Available: \url{https://www.blog.brightcoding.dev/2025/11/29/}
+\bibitem{moveo_colorfabb} colorFabb, ``BCN3D Moveo with Mantis gripper'' (Arduino Mega + RAMPS~1.4 + TB6560 drivers). [Online]. Available: \url{https://learn.colorfabb.com/?p=2183}
+\bibitem{mg996r} PCBSync, ``MG996R servo Arduino: high-torque applications'' (4.8--7.2~V, 2.5~A stall current). [Online]. Available: \url{https://pcbsync.com/mg996r-servo-arduino/}
+\bibitem{ar4_rosdocs} ``annin\_ar4\_driver --- C++ API (TeensyDriver, ArduinoNanoDriver),'' ROS 2 Jazzy documentation. [Online]. Available: \url{https://docs.ros.org/en/jazzy/p/annin_ar4_driver}
+\bibitem{niryo_eng} Engineering.com, ``Niryo One: open source six-axis robotic arm'' (12~V 7~A supply, $\approx$60~W, Arduino Mega + Raspberry Pi~3), 2017. [Online]. Available: \url{https://mobile.engineering.com/amp/14709.html}
+\bibitem{craig} J.~J.~Craig, \emph{Introduction to Robotics: Mechanics and Control}, 4th~ed. Pearson, 2018.
+\bibitem{siciliano} B.~Siciliano, L.~Sciavicco, L.~Villani, and G.~Oriolo, \emph{Robotics: Modelling, Planning and Control}. Springer, 2009.
+\bibitem{corke_rtb} P.~Corke and J.~Haviland, ``Not your grandmother's toolbox --- the Robotics Toolbox reinvented for Python,'' in \emph{Proc. IEEE ICRA}, 2021, pp.~11357--11363.
+\bibitem{yoshikawa} T.~Yoshikawa, ``Manipulability of robotic mechanisms,'' \emph{Int. J. Robot. Res.}, vol.~4, no.~2, pp.~3--9, 1985.
+\end{thebibliography}
+\end{document}
